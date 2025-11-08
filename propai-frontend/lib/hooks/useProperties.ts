@@ -52,6 +52,24 @@ export function useProperties() {
       if (data.success) {
         console.log('Adding property to state:', data.property);
         setProperties(prev => [...prev, data.property]);
+        
+        // Auto-fetch property details after creation
+        const address = property.context?.address || property.address || '';
+        if (address && data.property?.id) {
+          // Fetch property details in the background (don't wait for it)
+          fetch('/api/property-context', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              propertyId: data.property.id,
+              address: address
+            })
+          }).catch(err => {
+            console.error('Error auto-fetching property details:', err);
+            // Don't throw - this is a background operation
+          });
+        }
+        
         return data.property;
       } else {
         // Handle property limit error specifically

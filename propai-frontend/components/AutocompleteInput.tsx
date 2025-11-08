@@ -27,9 +27,17 @@ export default function AutocompleteInput({
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<NodeJS.Timeout>();
+  const isClickingSuggestionRef = useRef(false);
+  const justSelectedRef = useRef(false);
 
-  // Get suggestions as user types
+  // Get suggestions as user types with debouncing
   useEffect(() => {
+    // Don't fetch suggestions if we just selected one
+    if (justSelectedRef.current) {
+      justSelectedRef.current = false;
+      return;
+    }
+
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
     }
@@ -40,21 +48,23 @@ export default function AutocompleteInput({
       return;
     }
 
-    // Remove delay - fetch immediately
+    // Debounce API calls to avoid excessive requests
     setIsLoading(true);
-    getAddressSuggestions(value)
-      .then(suggestions => {
-        setSuggestions(suggestions);
-        setShowSuggestions(suggestions.length > 0);
-      })
-      .catch(error => {
-        console.error('Error getting suggestions:', error);
-        setSuggestions([]);
-        setShowSuggestions(false);
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
+    debounceRef.current = setTimeout(() => {
+      getAddressSuggestions(value)
+        .then(suggestions => {
+          setSuggestions(suggestions);
+          setShowSuggestions(suggestions.length > 0);
+        })
+        .catch(error => {
+          console.error('Error getting suggestions:', error);
+          setSuggestions([]);
+          setShowSuggestions(false);
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+    }, 300); // 300ms debounce
 
     return () => {
       if (debounceRef.current) {
@@ -71,22 +81,46 @@ export default function AutocompleteInput({
     const streetName = addressComponents.find(c => c.types.includes("route"))?.long_name || "";
     const streetAddress = `${streetNumber} ${streetName}`.trim();
     
-    onChange(streetAddress);
+    isClickingSuggestionRef.current = true;
+    justSelectedRef.current = true; // Prevent fetching suggestions after selection
+    
+    // Clear suggestions immediately
+    setSuggestions([]);
     setShowSuggestions(false);
+    
+    // Update the value
+    onChange(streetAddress);
     onSuggestionSelect?.(suggestion);
+    
+    // Reset flags after a short delay
+    setTimeout(() => {
+      isClickingSuggestionRef.current = false;
+    }, 100);
+  };
+
+  // Handle suggestion mouse down (prevents blur from firing before click)
+  const handleSuggestionMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault(); // Prevent input blur
   };
 
   // Handle input focus
   const handleFocus = () => {
-    if (suggestions.length > 0) {
+    // Only show suggestions if user is actively typing (not after selection)
+    if (suggestions.length > 0 && !justSelectedRef.current) {
       setShowSuggestions(true);
     }
   };
 
   // Handle input blur
   const handleBlur = () => {
+    // Don't close if we're clicking on a suggestion
+    if (isClickingSuggestionRef.current) {
+      return;
+    }
     setTimeout(() => {
-      setShowSuggestions(false);
+      if (!isClickingSuggestionRef.current) {
+        setShowSuggestions(false);
+      }
     }, 200);
   };
 
@@ -137,6 +171,7 @@ export default function AutocompleteInput({
               <button
                 key={suggestion.place_id}
                 type="button"
+                onMouseDown={handleSuggestionMouseDown}
                 onClick={() => handleSuggestionClick(suggestion)}
                 className="w-full px-4 py-3 text-left text-sm text-foreground hover:bg-card/60 focus:bg-card/60 focus:outline-none border-b border-border/30 last:border-b-0 transition-colors"
               >

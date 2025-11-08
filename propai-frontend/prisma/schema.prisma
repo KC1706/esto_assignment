@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -218,8 +218,8 @@ model TenantApplication {
   // Document Attachments (store file URLs like Lease model)
   driversLicenseUrl    String?
   driversLicenseText   String?  // OCR extracted text
-  payStubUrls          String[] // Array of pay stub file URLs
-  payStubTexts         String[] // OCR extracted text for each
+  payStubUrls          String?  // JSON array of pay stub file URLs (stored as string)
+  payStubTexts         String?  // JSON array of OCR extracted text (stored as string)
   creditScoreUrl       String?
   creditScoreText      String?  // OCR extracted text
   

@@ -781,7 +781,7 @@ async def process_lease_document(request: dict):
 
 # ------------------ Property Context Collection ------------------
 @app.post("/api/ai/collect-property-context")
-async def collect_property_context(request: dict):
+async def collect_property_context(request: dict = Body(...)):
     """Collect comprehensive property context using Gemini AI"""
     try:
         address = request.get("address", "")
@@ -790,48 +790,27 @@ async def collect_property_context(request: dict):
         if not address:
             raise HTTPException(status_code=400, detail="Address is required")
         
-        # Create comprehensive property analysis prompt with specific JSON format
+        # Create property details analysis prompt - focus only on property details
         analysis_prompt = f"""
-        Analyze this property address and return ONLY a JSON object with the following structure. Do not include any text before or after the JSON.
+        Analyze this property address and find information about the property itself. Return ONLY a JSON object with the following structure. Do not include any text before or after the JSON.
         
         Property Address: {address}
+        
+        Research this property address online (using property databases, real estate listings, public records, etc.) and return ONLY property details:
+        - Number of bedrooms
+        - Number of bathrooms (can be a decimal like 2.5 for half baths)
+        - Square footage (total living area)
+        - Property type (e.g., "Single Family Home", "Condo", "Townhouse", "Apartment", etc.)
         
         Return this exact JSON format:
         {{
           "bedrooms": 4,
           "bathrooms": 3.5,
           "squareFootage": 2500,
-          "propertyType": "Single Family Home",
-          "yearBuilt": 2010,
-          "lotSize": "0.25 acres",
-          "architecturalStyle": "Modern Traditional",
-          "exteriorFeatures": "2-car garage, deck, landscaped yard",
-          "interiorFeatures": "Hardwood floors, granite counters, stainless appliances",
-          "neighborhood": "Desirable Suburban Area",
-          "walkScore": 65,
-          "transitScore": 45,
-          "bikeScore": 70,
-          "crimeRate": "Low",
-          "elementarySchool": "Local Elementary School",
-          "middleSchool": "Local Middle School",
-          "highSchool": "Local High School",
-          "schoolDistrict": "Local School District",
-          "nearbyTransit": "Bus stops within 0.5 miles",
-          "majorHighways": "Easy access to major highways",
-          "commuteTimes": "20-30 minutes to downtown",
-          "nearbyAmenities": "Shopping centers, restaurants, parks nearby",
-          "healthcareFacilities": "Hospital and medical centers within 2 miles",
-          "entertainment": "Movie theaters, sports venues nearby",
-          "estimatedValue": 450000,
-          "pricePerSqFt": 180,
-          "marketTrends": "Stable",
-          "propertyDescription": "Beautiful single-family home in a desirable neighborhood with excellent schools and convenient amenities.",
-          "keySellingPoints": "Great location, excellent schools, modern amenities, safe neighborhood",
-          "potentialConcerns": "Higher property taxes, car-dependent area",
-          "targetDemographics": "Families with children, young professionals, retirees"
+          "propertyType": "Single Family Home"
         }}
         
-        Provide realistic estimates based on the property address. Use null for unknown values. Keep descriptions concise and professional.
+        If you cannot find specific information for any field, use null for that field. Be as accurate as possible based on available property records and listings.
         """
         
         messages = [
@@ -850,44 +829,26 @@ async def collect_property_context(request: dict):
         try:
             # Try to parse the JSON response
             import json
+            import re
+            
+            # Strip markdown code blocks if present (```json ... ```)
+            content = content.strip()
+            if content.startswith("```"):
+                # Remove markdown code block markers
+                content = re.sub(r'^```(?:json)?\s*\n', '', content)
+                content = re.sub(r'\n```\s*$', '', content)
+            
             context_data = json.loads(content)
             
             # Add confidence score
             context_data["confidenceScore"] = 0.9
             
-            # Ensure all required fields are present with fallbacks
+            # Ensure only property details fields are present
             context_data = {
                 "bedrooms": context_data.get("bedrooms"),
                 "bathrooms": context_data.get("bathrooms"),
                 "squareFootage": context_data.get("squareFootage"),
                 "propertyType": context_data.get("propertyType"),
-                "yearBuilt": context_data.get("yearBuilt"),
-                "lotSize": context_data.get("lotSize"),
-                "architecturalStyle": context_data.get("architecturalStyle"),
-                "exteriorFeatures": context_data.get("exteriorFeatures"),
-                "interiorFeatures": context_data.get("interiorFeatures"),
-                "neighborhood": context_data.get("neighborhood"),
-                "walkScore": context_data.get("walkScore"),
-                "transitScore": context_data.get("transitScore"),
-                "bikeScore": context_data.get("bikeScore"),
-                "crimeRate": context_data.get("crimeRate"),
-                "elementarySchool": context_data.get("elementarySchool"),
-                "middleSchool": context_data.get("middleSchool"),
-                "highSchool": context_data.get("highSchool"),
-                "schoolDistrict": context_data.get("schoolDistrict"),
-                "nearbyTransit": context_data.get("nearbyTransit"),
-                "majorHighways": context_data.get("majorHighways"),
-                "commuteTimes": context_data.get("commuteTimes"),
-                "nearbyAmenities": context_data.get("nearbyAmenities"),
-                "healthcareFacilities": context_data.get("healthcareFacilities"),
-                "entertainment": context_data.get("entertainment"),
-                "estimatedValue": context_data.get("estimatedValue"),
-                "pricePerSqFt": context_data.get("pricePerSqFt"),
-                "marketTrends": context_data.get("marketTrends"),
-                "propertyDescription": context_data.get("propertyDescription"),
-                "keySellingPoints": context_data.get("keySellingPoints"),
-                "potentialConcerns": context_data.get("potentialConcerns"),
-                "targetDemographics": context_data.get("targetDemographics"),
                 "confidenceScore": context_data.get("confidenceScore", 0.9)
             }
             
@@ -897,21 +858,10 @@ async def collect_property_context(request: dict):
             
             # Fallback to basic parsing if JSON fails
             context_data = {
-                "propertyDescription": content[:500] + "..." if len(content) > 500 else content,
-                "neighborhood": "Analysis in progress",
-                "walkScore": None,
-                "transitScore": None,
-                "bikeScore": None,
-                "elementarySchool": "Analysis in progress",
-                "middleSchool": "Analysis in progress", 
-                "highSchool": "Analysis in progress",
-                "schoolDistrict": "Analysis in progress",
-                "nearbyAmenities": "Analysis in progress",
-                "commuteTimes": "Analysis in progress",
-                "estimatedValue": None,
-                "marketTrends": "Analysis in progress",
-                "keySellingPoints": "Analysis in progress",
-                "targetDemographics": "Analysis in progress",
+                "bedrooms": None,
+                "bathrooms": None,
+                "squareFootage": None,
+                "propertyType": None,
                 "confidenceScore": 0.5
             }
         
